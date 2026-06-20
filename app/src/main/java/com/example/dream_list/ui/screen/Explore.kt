@@ -52,18 +52,22 @@ import com.example.dream_list.ui.component.SquaredBottomNav
 import com.example.dream_list.ui.component.ThemeColors
 import com.example.dream_list.viewmodel.ExploreViewModel
 
-fun String.toComposeColor(): Color {
+/**
+ * Hàm chuyển đổi màu an toàn tuyệt đối từ DB.
+ * Nếu chuỗi màu null, rỗng, hoặc viết sai định dạng, hàm sẽ tự trả về màu mặc định cao cấp.
+ */
+fun String?.toComposeColor(fallbackColor: Color): Color {
+    if (this.isNullOrBlank()) return fallbackColor
     return try {
-        Color(android.graphics.Color.parseColor(this))
+        Color(android.graphics.Color.parseColor(this.trim()))
     } catch (e: Exception) {
-        Color(0xFF673AB7)
+        fallbackColor
     }
 }
 
 @Composable
 fun Explore(
     navController: NavHostController,
-    // Đmanager XÓA: accountId không còn cần thiết ở app offline nữa
     viewModel: ExploreViewModel = viewModel()
 ) {
     val windowSize = LocalWindowSizeClass.current
@@ -78,7 +82,6 @@ fun Explore(
     val horizontalPadding = if (widthClass == WindowWidthSizeClass.Compact) 24.dp else 45.dp
     val headerSize = if (widthClass == WindowWidthSizeClass.Compact) 32.sp else 42.sp
 
-    // ĐỒNG BỘ CẤU TRÚC NỀN LOANG ĐÁY VỚI HOME VÀ CALENDAR
     Box(modifier = Modifier.fillMaxSize().background(ThemeColors.HomeBackground)) {
 
         Box(modifier = Modifier.fillMaxSize()) {
@@ -88,7 +91,7 @@ fun Explore(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(0.6f) // Độ mờ nền dịu nhẹ đồng bộ toàn app
+                    .alpha(0.6f)
             )
             Box(modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -102,7 +105,6 @@ fun Explore(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Tiêu đề chính (Dùng màu chữ TextTitle đậm đà sắc nét trên phần nền loang sáng)
             Column(modifier = Modifier.statusBarsPadding().padding(start = horizontalPadding, top = 20.dp, bottom = 10.dp)) {
                 Text(text = "Khám phá ✨", fontSize = headerSize, fontWeight = FontWeight.ExtraBold, color = ThemeColors.TextTitle)
                 Text(text = "Cảm hứng mỗi ngày cho bạn.", fontSize = 15.sp, color = ThemeColors.TextSecondary)
@@ -110,7 +112,6 @@ fun Explore(
 
             ExploreSectionHeader("Chủ đề nổi bật", textColor = ThemeColors.TextTitle, hPadding = horizontalPadding)
 
-            // Dãy hàng ngang các chủ đề nổi bật
             FeaturedTopicsHomeStyle(exploreList, widthClass, horizontalPadding, navController)
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -137,7 +138,8 @@ fun Explore(
                             modifier = Modifier.padding(start = horizontalPadding, top = 20.dp, bottom = 8.dp)
                         )
 
-                        items.forEach { item ->
+                        // Sử dụng .take(3) để ép hệ thống CHỈ HIỂN THỊ TỐI ĐA 3 BÀI VIẾT, lướt siêu mượt!
+                        items.take(3).forEach { item ->
                             ExploreItemCard(item = item) {
                                 navController.navigate("ArticleDetail/${item.content_id}")
                             }
@@ -146,10 +148,8 @@ fun Explore(
                 }
             }
 
-            // Chân trang trong suốt lướt êm ái, chứa Banner đã đồng bộ và Thanh Bottom Nav
             Column(modifier = Modifier.background(ThemeColors.Transparent)) {
                 ModernThinBanner(widthClass)
-                // Đmanager FIX: Gỡ hoàn toàn tham số accountId khỏi Bottom Navigation
                 SquaredBottomNav(navController = navController)
             }
         }
@@ -174,7 +174,10 @@ fun FeaturedTopicsHomeStyle(
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         items(topics) { topic ->
-            val gradient = listOf(topic.gradient_start.toComposeColor(), topic.gradient_end.toComposeColor())
+            // Tích hợp logic kiểm tra màu lỗi/null cho Header danh mục
+            val startColor = topic.gradient_start.toComposeColor(fallbackColor = Color(0xFF8E24AA))
+            val endColor = topic.gradient_end.toComposeColor(fallbackColor = Color(0xFFFF4081))
+            val gradient = listOf(startColor, endColor)
 
             Box(
                 modifier = Modifier
@@ -189,14 +192,17 @@ fun FeaturedTopicsHomeStyle(
                             .background(Brush.linearGradient(gradient)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = topic.icon_name ?: "✨", fontSize = 20.sp)
+                        Text(
+                            text = if (!topic.icon_name.isNullOrBlank()) topic.icon_name else "✨",
+                            fontSize = 20.sp
+                        )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(text = topic.content_type, color = ThemeColors.PureWhite, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
 
                         Text(
-                            text = "${topic.icon_name ?: ""} ${topic.content_type_label ?: ""}".trim(),
+                            text = topic.content_type_label ?: "",
                             color = ThemeColors.WhiteAlpha80,
                             fontSize = 11.sp,
                             maxLines = 1
@@ -220,14 +226,20 @@ fun ExploreItemCard(item: ExploreContent, onClick: () -> Unit) {
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            val gradient = listOf(item.gradient_start.toComposeColor(), item.gradient_end.toComposeColor())
+            // Tích hợp logic kiểm tra màu lỗi/null cho từng thẻ bài viết
+            val startColor = item.gradient_start.toComposeColor(fallbackColor = Color(0xFF3949AB))
+            val endColor = item.gradient_end.toComposeColor(fallbackColor = Color(0xFF00BCD4))
+            val gradient = listOf(startColor, endColor)
 
             Box(
                 modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
                     .background(Brush.linearGradient(gradient)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = item.icon_name ?: "✨", fontSize = 24.sp)
+                Text(
+                    text = if (!item.icon_name.isNullOrBlank()) item.icon_name else "✨",
+                    fontSize = 22.sp
+                )
             }
 
             Spacer(modifier = Modifier.width(16.dp))

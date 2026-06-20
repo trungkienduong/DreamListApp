@@ -40,10 +40,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.example.dream_list.R
+import com.example.dream_list.ui.component.LocalWindowSizeClass
 import com.example.dream_list.ui.component.ThemeColors
 
 @Composable
 fun AboutApp(navController: NavHostController) {
+    val windowSize = LocalWindowSizeClass.current
     Box(modifier = Modifier.fillMaxSize().background(ThemeColors.HomeBackground)) {
 
         // Tạo hiệu ứng lớp nền loang đồng bộ với toàn hệ thống app

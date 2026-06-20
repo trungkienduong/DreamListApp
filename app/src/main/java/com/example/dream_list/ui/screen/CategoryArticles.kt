@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,12 +66,11 @@ fun CategoryArticles(
     val firstItem = remember(filteredArticles) { filteredArticles.firstOrNull() }
     val displayTitle = firstItem?.content_type ?: category
 
-    // Giữ nguyên logic parse màu động từ DB, chỉ đổi fallback về ThemeColors
-    val startColor = firstItem?.gradient_start?.toComposeColor() ?: ThemeColors.PurpleTextDetail
-    val endColor = firstItem?.gradient_end?.toComposeColor() ?: ThemeColors.Primary
+    // 🛠️ ĐÃ SỬA: Ép màu an toàn tuyệt đối từ DB cho Header (Dùng hàm mở rộng giống Explore)
+    val startColor = firstItem?.gradient_start.toComposeColor(fallbackColor = Color(0xFF8E24AA))
+    val endColor = firstItem?.gradient_end.toComposeColor(fallbackColor = Color(0xFFFF4081))
     val dynamicGradient = listOf(startColor, endColor)
 
-    // ĐỒNG BỘ NỀN LOANG ĐÁY CHUẨN TOÀN APP
     Box(modifier = Modifier.fillMaxSize().background(ThemeColors.HomeBackground)) {
 
         // --- 1. PHẦN HEADER & ẢNH NỀN MỜ DẦN ---
@@ -103,8 +103,9 @@ fun CategoryArticles(
                         .border(2.dp, ThemeColors.PureWhite.copy(alpha = 0.6f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
+                    // 🛠️ ĐÃ SỬA: Hiển thị Emoji động siêu to ở Header vòng tròn lớn
                     Text(
-                        text = firstItem?.icon_name ?: "✨",
+                        text = if (!firstItem?.icon_name.isNullOrBlank()) firstItem!!.icon_name!! else "✨",
                         fontSize = 28.sp
                     )
                 }
@@ -114,7 +115,7 @@ fun CategoryArticles(
                     text = displayTitle,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Black,
-                    color = ThemeColors.TextTitle // Sử dụng cấu trúc màu chữ tím sẫm tập trung
+                    color = ThemeColors.TextTitle
                 )
             }
         }
@@ -142,8 +143,9 @@ fun CategoryArticles(
                 }
             } else {
                 items(filteredArticles) { item ->
-                    val itemStartColor = item.gradient_start.toComposeColor()
-                    val itemEndColor = item.gradient_end.toComposeColor()
+                    // 🛠️ ĐÃ SỬA: Ép màu an toàn tuyệt đối cho từng dòng Item bài viết
+                    val itemStartColor = item.gradient_start.toComposeColor(fallbackColor = Color(0xFF3949AB))
+                    val itemEndColor = item.gradient_end.toComposeColor(fallbackColor = Color(0xFF00BCD4))
 
                     Card(
                         modifier = Modifier
@@ -162,16 +164,20 @@ fun CategoryArticles(
                                     .background(Brush.linearGradient(listOf(itemStartColor, itemEndColor))),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(text = item.icon_name ?: "✨", fontSize = 24.sp)
+                                // 🛠️ ĐÃ SỬA: Hiển thị Emoji động từ Database cho ô vuông đại diện dòng bài viết
+                                Text(
+                                    text = if (!item.icon_name.isNullOrBlank()) item.icon_name else "✨",
+                                    fontSize = 22.sp
+                                )
                             }
 
                             Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
                                 Text(
-                                    text = item.content_type_label?.uppercase() ?: item.content_type.uppercase(),
+                                    text = "${item.content_type_label ?: "✨"} ${item.content_type.uppercase()}",
                                     color = ThemeColors.TextSecondary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 1.sp // ✨ ĐÃ SỬA: Thay 1.dp thành 1.sp ở đây
+                                    letterSpacing = 1.sp
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(

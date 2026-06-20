@@ -47,7 +47,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,21 +56,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.example.dream_list.R
 import com.example.dream_list.data.model.Task
-import com.example.dream_list.repository.TaskRepository
+import com.example.dream_list.data.model.TaskStatus
 import com.example.dream_list.ui.component.LocalWindowSizeClass
 import com.example.dream_list.ui.component.SquaredBottomNav
 import com.example.dream_list.ui.component.ThemeColors
-import kotlinx.coroutines.launch
+import com.example.dream_list.viewmodel.TaskViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -79,17 +78,12 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTask(
-    navController: NavHostController
+    navController: NavHostController,
+    // Nhận TaskViewModel thông qua tham số (Mặc định tự khởi tạo bằng androidx.lifecycle.viewmodel.compose.viewModel())
+    viewModel: TaskViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     val windowSize = LocalWindowSizeClass.current
     val hPadding = if (windowSize.widthSizeClass == WindowWidthSizeClass.Compact) 20.dp else 45.dp
-    val coroutineScope = rememberCoroutineScope()
-
-    // Khởi tạo Room Database và Repository
-    val context = LocalContext.current
-    val database = remember { com.example.dream_list.data.local.AppDatabase.getDatabase(context) }
-    val taskDao = remember { database.taskDao() }
-    val repository = remember { TaskRepository(taskDao) }
 
     // --- STATE DỮ LIỆU ---
     var dreamTitle by remember { mutableStateOf("") }
@@ -137,7 +131,6 @@ fun AddTask(
             onDismissRequest = { showTimePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    // Nếu selectedDateMillis null, dùng ngày hôm nay làm mặc định
                     val selectedDateMillis = datePickerState.selectedDateMillis ?: Calendar.getInstance().apply {
                         set(Calendar.HOUR_OF_DAY, 0)
                         set(Calendar.MINUTE, 0)
@@ -200,7 +193,6 @@ fun AddTask(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(ThemeColors.HomeBackground)) {
-        // Background Header mờ ảo theo chuẩn màn Home
         Box(modifier = Modifier.fillMaxWidth().height(280.dp)) {
             Image(
                 painter = painterResource(id = R.drawable.bg_h),
@@ -216,13 +208,11 @@ fun AddTask(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header Section
             Column(modifier = Modifier.statusBarsPadding().padding(horizontal = hPadding, vertical = 20.dp)) {
                 Text("Thêm ước mơ ✨", fontSize = 32.sp, fontWeight = FontWeight.Black, color = ThemeColors.TextTitle)
                 Text("Hãy viết nên câu chuyện của riêng bạn.", fontSize = 15.sp, color = ThemeColors.TextSecondary)
             }
 
-            // Body Content (Cuộn nhập liệu)
             Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = hPadding)) {
 
                 UpdateInputWithIcon(
@@ -290,7 +280,6 @@ fun AddTask(
                 Spacer(modifier = Modifier.height(30.dp))
             }
 
-            // Chân trang (Nút Lưu, Banner, và Thanh điểu hướng Footer)
             Column(modifier = Modifier.background(ThemeColors.Transparent)) {
                 Button(
                     onClick = {
@@ -298,23 +287,22 @@ fun AddTask(
                             validationMessage = "Vui lòng nhập tên và thời gian hoàn thành!"
                             showValidationDialog = true
                         } else {
-                            coroutineScope.launch {
-                                try {
-                                    // Đã loại bỏ hoàn toàn thuộc tính account_id thừa
-                                    val task = Task(
-                                        title = dreamTitle,
-                                        description = dreamDesc,
-                                        status = "diary",
-                                        dueDate = dueDateForServer,
-                                        documentLink = documentLink,
-                                        location = location
-                                    )
-                                    repository.insert(task)
-                                    navController.previousBackStackEntry?.savedStateHandle?.set("diaryAdded", true)
-                                    navController.popBackStack()
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
-                                }
+                            try {
+                                val task = Task(
+                                    title = dreamTitle,
+                                    description = dreamDesc,
+                                    status = TaskStatus.PENDING,
+                                    dueDate = dueDateForServer,
+                                    documentLink = documentLink,
+                                    location = location
+                                )
+                                // 👇 Gọi thông qua ViewModel (ViewModel tự quản lý Coroutine Scope)
+                                viewModel.addTask(task)
+
+                                navController.previousBackStackEntry?.savedStateHandle?.set("diaryAdded", true)
+                                navController.popBackStack()
+                            } catch (e: Exception) {
+                                e.printStackTrace()
                             }
                         }
                     },
@@ -326,8 +314,6 @@ fun AddTask(
                 }
 
                 DreamQuoteBannerFixed(windowSize.widthSizeClass, hPadding)
-
-                // Đã loại bỏ accountId ở hàm gọi Footer
                 SquaredBottomNav(navController = navController)
             }
         }
@@ -348,7 +334,7 @@ fun AddTask(
 }
 
 @Composable
-fun DreamQuoteBannerFixed(widthClass: WindowWidthSizeClass, hPadding: androidx.compose.ui.unit.Dp) {
+fun DreamQuoteBannerFixed(widthClass: WindowWidthSizeClass, hPadding: Dp) {
     val bannerHeight = if (widthClass == WindowWidthSizeClass.Compact) 85.dp else 110.dp
     Box(modifier = Modifier.fillMaxWidth().height(bannerHeight).padding(horizontal = hPadding, vertical = 6.dp).clip(RoundedCornerShape(22.dp))) {
         Image(painter = painterResource(id = R.drawable.banner), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

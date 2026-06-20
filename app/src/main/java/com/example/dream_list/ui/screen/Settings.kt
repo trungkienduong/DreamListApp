@@ -48,7 +48,10 @@ fun Settings(
     val widthClass = windowSize.widthSizeClass
     val horizontalPadding = if (widthClass == WindowWidthSizeClass.Compact) 20.dp else 45.dp
 
-    var notificationEnabled by remember { mutableStateOf(true) }
+    // FIX 1: Đọc trạng thái đã lưu thực tế từ máy lên thay vì gán bừa = true
+    var notificationEnabled by remember {
+        mutableStateOf(NotificationScheduler.getNotificationSetting(context))
+    }
 
     val taskViewModel: TaskViewModel = viewModel()
     val tasks by taskViewModel.tasks.collectAsState()
@@ -58,14 +61,22 @@ fun Settings(
     ) { granted ->
         if (granted) {
             notificationEnabled = true
+            NotificationScheduler.setNotificationSetting(context, true)
             Toast.makeText(context, "Đã bật thông báo nhắc nhở 🔔", Toast.LENGTH_SHORT).show()
+            if (tasks.isNotEmpty()) {
+                NotificationScheduler.scheduleTaskReminders(context, tasks)
+            }
         } else {
             notificationEnabled = false
+            NotificationScheduler.setNotificationSetting(context, false)
             Toast.makeText(context, "Quyền thông báo bị từ chối ❌", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun updateNotificationState(enabled: Boolean) {
+        // Luôn luôn lưu trạng thái mới vào SharedPreferences trước
+        NotificationScheduler.setNotificationSetting(context, enabled)
+
         if (enabled) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -75,7 +86,6 @@ fun Settings(
             }
             notificationEnabled = true
             Toast.makeText(context, "Đã bật thông báo nhắc nhở 🔔", Toast.LENGTH_SHORT).show()
-            // Reschedule tất cả notifications khi enable
             if (tasks.isNotEmpty()) {
                 NotificationScheduler.scheduleTaskReminders(context, tasks)
             }
@@ -88,7 +98,6 @@ fun Settings(
 
     Box(modifier = Modifier.fillMaxSize().background(ThemeColors.HomeBackground)) {
 
-        // Background loang màu mờ ảo phía trên giữ nguyên thiết kế đẹp mắt
         Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.45f)) {
             Image(
                 painter = painterResource(id = R.drawable.bg_h),
@@ -124,10 +133,9 @@ fun Settings(
             Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 SettingLabel("Cấu hình công việc", horizontalPadding)
 
-                // ĐÃ FIX: Thẻ hiển thị thông tin không gian cá nhân với tone màu đồng bộ tiêu đề
                 UserCardStatic(hPadding = horizontalPadding)
 
-                // Tính năng cốt lõi: Bật/Tắt thông báo nhắc nhở của ứng dụng lịch Room
+                // FIX 2: onSwitchChange đồng bộ gọi chung một hàm đảo trạng thái an toàn với onClick
                 SettingItemCard(
                     title = "Thông báo nhắc nhở",
                     icon = Icons.Default.Notifications,
@@ -142,15 +150,14 @@ fun Settings(
 
                 SettingLabel("Thông tin thêm", horizontalPadding)
 
-                SettingItemCard("Điều khoản sử dụng", Icons.Default.Description, hPadding = horizontalPadding, onClick = { navController.navigate("TermsOfServiceScreen") })
-                SettingItemCard("Giới thiệu ứng dụng", Icons.Default.Info, hPadding = horizontalPadding, onClick = { navController.navigate("AboutAppScreen") })
+                SettingItemCard("Điều khoản sử dụng", Icons.Default.Description, hPadding = horizontalPadding, onClick = { navController.navigate("TermsOfService") })
+                SettingItemCard("Giới thiệu ứng dụng", Icons.Default.Info, hPadding = horizontalPadding, onClick = { navController.navigate("AboutApp") })
 
                 Spacer(modifier = Modifier.height(100.dp))
             }
 
             Column(modifier = Modifier.background(ThemeColors.Transparent)) {
                 SettingsBanner(widthClass)
-                // Thanh Bottom Nav điều hướng tiêu chuẩn không chứa accountId
                 SquaredBottomNav(navController = navController)
             }
         }
@@ -163,7 +170,7 @@ fun SettingLabel(text: String, hPadding: androidx.compose.ui.unit.Dp) {
         text = text,
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
-        color = ThemeColors.TextTitle, // Đồng bộ màu chữ tiêu đề chính
+        color = ThemeColors.TextTitle,
         modifier = Modifier.padding(start = hPadding + 4.dp, top = 16.dp, bottom = 8.dp)
     )
 }
@@ -185,17 +192,16 @@ fun UserCardStatic(
                 modifier = Modifier.size(58.dp).clip(CircleShape).background(ThemeColors.HomeBackground)
             )
             Column(modifier = Modifier.padding(start = 18.dp).weight(1f)) {
-                // ĐÃ FIX: Đổi sang "Không gian cá nhân ✨" và đồng bộ màu chữ giống Label "Cấu hình công việc"
                 Text(
                     text = "Không gian cá nhân ✨",
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = ThemeColors.TextTitle // Sử dụng lại màu của SettingLabel
+                    color = ThemeColors.TextTitle
                 )
                 Text(
                     text = "Dữ liệu được lưu trữ an toàn trên thiết bị",
                     fontSize = 13.sp,
-                    color = ThemeColors.TextSecondary, // Sử dụng màu text phụ đồng bộ với sub-title ứng dụng
+                    color = ThemeColors.TextSecondary,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -218,7 +224,7 @@ fun SettingItemCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = hPadding, vertical = 6.dp)
-            .clickable { onClick() },
+            .clickable { onClick() }, // Vùng bấm bao gồm cả thẻ
         shape = RoundedCornerShape(20.dp),
         color = ThemeColors.PureWhite,
         shadowElevation = 1.dp
@@ -235,7 +241,7 @@ fun SettingItemCard(
             if (showSwitch) {
                 Switch(
                     checked = switchState,
-                    onCheckedChange = { onSwitchChange(it) },
+                    onCheckedChange = null, // FIX 3: Gán null để Switch không tự bắt click riêng lẻ gây lỗi đúp sự kiện
                     colors = SwitchDefaults.colors(checkedTrackColor = ThemeColors.DeepPurple)
                 )
             }

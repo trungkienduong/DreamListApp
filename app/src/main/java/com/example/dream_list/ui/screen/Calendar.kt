@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.example.dream_list.R
 import com.example.dream_list.data.model.Task
+import com.example.dream_list.data.model.TaskStatus // Thêm Import này
 import com.example.dream_list.ui.component.LocalWindowSizeClass
 import com.example.dream_list.ui.component.NavigationRoutes
 import com.example.dream_list.ui.component.SquaredBottomNav
@@ -104,9 +104,9 @@ fun Calendar(
     // Tính toán tiến độ tháng từ dữ liệu Room mẫu mã mới (task.dueDate)
     val currentMonthTasks = tasks.filter { task -> taskInMonth(task, currentMonth) }
     val totalTasks = currentMonthTasks.size
-    val doneTasks = currentMonthTasks.count {
-        it.status.equals("completed", true) || it.status.contains("hoàn", true)
-    }
+
+    // 👇 Cập nhật: So sánh trực tiếp với Enum TaskStatus.COMPLETED
+    val doneTasks = currentMonthTasks.count { it.status == TaskStatus.COMPLETED }
     val progress = if (totalTasks == 0) 0f else doneTasks.toFloat() / totalTasks
 
     Box(modifier = Modifier.fillMaxSize().background(ThemeColors.HomeBackground)) {
@@ -202,7 +202,6 @@ fun Calendar(
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
             ) {
-                // Sửa lại thành như thế này:
                 Text(
                     "Kế hoạch ngày $selectedDateLabel",
                     fontWeight = FontWeight.ExtraBold,
@@ -211,7 +210,7 @@ fun Calendar(
                     modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 8.dp)
                 )
 
-                // Lọc danh sách công việc trong ngày từ dữ liệu Room cục bộ (Đã sửa đổi task.dueDate)
+                // Lọc danh sách công việc trong ngày từ dữ liệu Room cục bộ
                 val taskItems = tasks.filter { task ->
                     val taskDate = parseTaskDate(task.dueDate)
                     taskDate != null && taskDate == selectedDateLabel
@@ -229,13 +228,12 @@ fun Calendar(
                     }
                 } else {
                     taskItems.forEach { task ->
-                        // Sử dụng đúng Component FinalTaskItem dùng chung giống như Home
                         FinalTaskItem(
                             task = task,
                             hPadding = horizontalPadding,
                             onTaskClick = { taskId ->
-                                // ĐÃ GỠ BỎ accountId khi mở từ thẻ màn hình lịch
-                                navController.navigate(NavigationRoutes.updateDreamRoute(taskId))                            }
+                                navController.navigate(NavigationRoutes.updateDreamRoute(taskId))
+                            }
                         )
                     }
                 }
@@ -245,7 +243,6 @@ fun Calendar(
 
             Column(modifier = Modifier.background(ThemeColors.Transparent)) {
                 CalendarModernBanner(widthClass, horizontalPadding)
-                // ĐÃ GỠ BỎ accountId ra khỏi Thanh Bottom Nav
                 SquaredBottomNav(navController = navController)
             }
         }
@@ -290,7 +287,7 @@ fun CalendarModernBanner(widthClass: WindowWidthSizeClass, hPadding: androidx.co
 }
 
 @Composable
-fun CompactStatCard(value: String, label: String, icon: ImageVector, color: Color, widthClass: WindowWidthSizeClass) {
+fun CompactStatCard(value: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, widthClass: WindowWidthSizeClass) {
     val iconSize = if (widthClass == WindowWidthSizeClass.Compact) 30.dp else 38.dp
     val valSize = if (widthClass == WindowWidthSizeClass.Compact) 20.sp else 26.sp
 
@@ -377,7 +374,7 @@ private fun parseTaskDate(dueDate: String): String? {
 private fun taskInMonth(task: Task, month: Calendar): Boolean {
     return try {
         val parser = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
-        parser.parse(task.dueDate)?.let { // Đồng bộ sang task.dueDate mẫu Room mới
+        parser.parse(task.dueDate)?.let {
             val taskCal = Calendar.getInstance().apply { time = it }
             taskCal.get(Calendar.YEAR) == month.get(Calendar.YEAR) &&
                     taskCal.get(Calendar.MONTH) == month.get(Calendar.MONTH)

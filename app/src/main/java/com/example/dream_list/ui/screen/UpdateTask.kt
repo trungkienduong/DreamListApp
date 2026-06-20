@@ -2,6 +2,7 @@ package com.example.dream_list.ui.screen
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -32,10 +33,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.example.dream_list.R
 import com.example.dream_list.data.model.Task
+import com.example.dream_list.data.model.TaskStatus
 import com.example.dream_list.ui.component.LocalWindowSizeClass
 import com.example.dream_list.ui.component.ThemeColors
 import com.example.dream_list.viewmodel.TaskViewModel
-import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -46,7 +47,6 @@ fun UpdateTask(
     taskId: Int
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val taskViewModel: TaskViewModel = viewModel()
 
     val windowSize = LocalWindowSizeClass.current
@@ -59,8 +59,7 @@ fun UpdateTask(
     var dueDateForServer by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var documentLink by remember { mutableStateOf("") }
-    var currentStatus by remember { mutableStateOf("pending") }
-
+    var currentStatus by remember { mutableStateOf(TaskStatus.PENDING) }
     var currentTaskObj by remember { mutableStateOf<Task?>(null) }
 
     // --- UI STATE ---
@@ -77,32 +76,29 @@ fun UpdateTask(
     val datePickerState = rememberDatePickerState()
     val timePickerState = rememberTimePickerState()
 
-    // --- TỰ ĐỘNG ĐỔ ĐẦY ĐỦ DỮ LIỆU TỪ ROOM LÊN UI ---
+    // --- TỰ ĐỘNG ĐỔ ĐẦY ĐỦ DỮ LIỆU TỪ ROOM LÊN UI (Tối ưu chuẩn MVVM) ---
     LaunchedEffect(taskId) {
-        // Collect Flow liên tục thay vì chỉ lấy .value một lần duy nhất
-        taskViewModel.tasks.collect { tasksList ->
-            if (tasksList.isNotEmpty()) {
-                val task = tasksList.find { it.id == taskId }
+        taskViewModel.getTaskById(taskId) { task ->
+            if (task != null) {
+                currentTaskObj = task
+                dreamTitle = task.title
+                dreamDesc = task.description
+                currentStatus = task.status
+                dueDateForServer = task.dueDate
+                location = task.location
+                documentLink = task.documentLink
 
-                if (task != null) {
-                    currentTaskObj = task
-                    dreamTitle = task.title
-                    dreamDesc = task.description
-                    currentStatus = task.status
-                    dueDateForServer = task.dueDate
-                    location = task.location ?: ""
-                    documentLink = task.documentLink ?: ""
-
-                    try {
-                        val date = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).parse(task.dueDate)
-                        selectedDateTime = SimpleDateFormat("dd/MM/yyyy - HH:mm", Locale.getDefault()).format(date!!)
-                    } catch (e: Exception) {
-                        selectedDateTime = task.dueDate
-                    }
-
-                    // Chỉ tắt loading khi đã tìm thấy và nạp xong dữ liệu
-                    isLoading = false
+                try {
+                    val date = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).parse(task.dueDate)
+                    selectedDateTime = SimpleDateFormat("dd/MM/yyyy - HH:mm", Locale.getDefault()).format(date!!)
+                } catch (e: Exception) {
+                    selectedDateTime = task.dueDate
                 }
+
+                isLoading = false
+            } else {
+                Toast.makeText(context, "Không tìm thấy ước mơ này!", Toast.LENGTH_SHORT).show()
+                navController.popBackStack()
             }
         }
     }
@@ -121,7 +117,6 @@ fun UpdateTask(
             onDismissRequest = { showTimePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    // Nếu selectedDateMillis null, dùng ngày hôm nay làm mặc định
                     val selectedDateMillis = datePickerState.selectedDateMillis ?: Calendar.getInstance().apply {
                         set(Calendar.HOUR_OF_DAY, 0)
                         set(Calendar.MINUTE, 0)
@@ -179,7 +174,6 @@ fun UpdateTask(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(ThemeColors.HomeBackground)) {
-        // Lớp nền Header mờ ảo
         Box(modifier = Modifier.fillMaxWidth().height(280.dp)) {
             Image(
                 painter = painterResource(id = R.drawable.bg_h),
@@ -195,7 +189,6 @@ fun UpdateTask(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Nút Điều hướng Quay lại / Xóa
             Row(
                 modifier = Modifier.statusBarsPadding().padding(horizontal = hPadding, vertical = 10.dp).fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -221,7 +214,6 @@ fun UpdateTask(
                     CircularProgressIndicator(color = ThemeColors.DeepPurple)
                 }
             } else {
-                // Toàn bộ vùng nội dung cuộn nhập liệu
                 Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = hPadding)) {
 
                     Text("Cập nhật ước mơ ✨", fontSize = 28.sp, fontWeight = FontWeight.Black, color = ThemeColors.TextTitle, modifier = Modifier.padding(bottom = 15.dp))
@@ -232,9 +224,10 @@ fun UpdateTask(
                         onExpandedChange = { expandedStatus = !expandedStatus }
                     ) {
                         val (label, color) = when(currentStatus) {
-                            "completed" -> "Hoàn thành 🎯" to ThemeColors.StatusCompleted
-                            "in_progress" -> "Đang thực hiện 🌀" to ThemeColors.StatusInProgress
-                            else -> "Chưa làm ⏳" to ThemeColors.StatusPending
+                            TaskStatus.COMPLETED -> "Hoàn thành 🎯" to ThemeColors.StatusCompleted
+                            TaskStatus.IN_PROGRESS -> "Đang thực hiện 🌀" to ThemeColors.StatusInProgress
+                            TaskStatus.OVERDUE -> "Quá hạn 🚨" to ThemeColors.Error
+                            TaskStatus.PENDING -> "Chưa làm ⏳" to ThemeColors.StatusPending
                         }
 
                         OutlinedTextField(
@@ -265,9 +258,10 @@ fun UpdateTask(
                                 modifier = Modifier.background(ThemeColors.PureWhite).border(1.dp, ThemeColors.DeepPurple.copy(0.1f), RoundedCornerShape(16.dp))
                             ) {
                                 val options = listOf(
-                                    Triple("pending", "Chưa làm ⏳", ThemeColors.StatusPending),
-                                    Triple("in_progress", "Đang thực hiện 🌀", ThemeColors.StatusInProgress),
-                                    Triple("completed", "Hoàn thành 🎯", ThemeColors.StatusCompleted)
+                                    Triple(TaskStatus.PENDING, "Chưa làm ⏳", ThemeColors.StatusPending),
+                                    Triple(TaskStatus.IN_PROGRESS, "Đang thực hiện 🌀", ThemeColors.StatusInProgress),
+                                    Triple(TaskStatus.COMPLETED, "Hoàn thành 🎯", ThemeColors.StatusCompleted),
+                                    Triple(TaskStatus.OVERDUE, "Quá hạn 🚨", ThemeColors.Error)
                                 )
 
                                 options.forEach { (status, text, statusColor) ->
@@ -311,39 +305,33 @@ fun UpdateTask(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         UpdateTaskLinkCardItem(
                             text = "Vị trí", value = location, icon = Icons.Rounded.LocationOn, gradient = listOf(ThemeColors.StatusInProgress, ThemeColors.FeatureDream), modifier = Modifier.weight(1f),
-                            onOpen = {
-                                smartOpenLink(context, location)
-                            },
+                            onOpen = { smartOpenLink(context, location) },
                             onEdit = { currentLinkTarget = "Vị trí"; linkInput = location; showLinkDialog = true }
                         )
                         UpdateTaskLinkCardItem(
                             text = "Tài liệu", value = documentLink, icon = Icons.Rounded.Language, gradient = listOf(ThemeColors.FeaturePlan, ThemeColors.PurpleCardTag), modifier = Modifier.weight(1f),
-                            onOpen = {
-                                smartOpenLink(context, documentLink)
-                            },
+                            onOpen = { smartOpenLink(context, documentLink) },
                             onEdit = { currentLinkTarget = "Tài liệu"; linkInput = documentLink; showLinkDialog = true }
                         )
                     }
 
-                    // Spacer đệm ở đáy vùng cuộn giúp các thẻ không bị khối panel cố định che khuất
                     Spacer(modifier = Modifier.height(180.dp))
                 }
             }
         }
 
-        // --- FIXED BOTTOM PANEL: CẢ NÚT VÀ BANNER ĐƯỢC GHÌM CỐ ĐỊNH, NÚT NẰM TRÊN BANNER ---
+        // --- FIXED BOTTOM PANEL ---
         if (!isLoading) {
             Surface(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                color = ThemeColors.HomeBackground.copy(alpha = 0.96f), // Tạo nền phủ mờ sang trọng
+                color = ThemeColors.HomeBackground.copy(alpha = 0.96f),
                 shadowElevation = 12.dp
             ) {
                 Column(
                     modifier = Modifier
-                        .navigationBarsPadding() // Tránh dính dải điều hướng hệ thống Android
+                        .navigationBarsPadding()
                         .padding(start = hPadding, end = hPadding, top = 14.dp, bottom = 14.dp)
                 ) {
-                    // 1. Nút "Cập nhật ước mơ" xếp lên trên
                     Button(
                         onClick = {
                             val updatedTask = Task(
@@ -366,8 +354,6 @@ fun UpdateTask(
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
-
-                    // 2. Banner Quote xếp cố định ngay bên dưới nút
                     UpdateDreamQuoteBanner(windowSize.widthSizeClass)
                 }
             }
@@ -414,10 +400,6 @@ fun UpdateDreamQuoteBanner(widthClass: WindowWidthSizeClass) {
         Text("Ước mơ không chỉ để mơ, mà để biến nó thành thực ✨", color = ThemeColors.PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).padding(horizontal = 20.dp), textAlign = TextAlign.Center)
     }
 }
-
-// =========================================================================
-// TIỀN TỐ HÓA UPDATE TASK COMPONENTS ĐỘC LẬP
-// =========================================================================
 
 @Composable
 fun UpdateTaskInputWithIcon(label: String, value: String, onValueChange: (String) -> Unit, icon: ImageVector, gradient: List<Color>, isLarge: Boolean = false) {
@@ -504,32 +486,15 @@ fun UpdateTaskLinkCardItem(text: String, value: String, icon: ImageVector, gradi
 fun smartOpenLink(context: android.content.Context, input: String) {
     try {
         if (input.isBlank()) return
-
         val safeInput = input.trim()
-
         val uri = try {
             when {
-
-                // web link chuẩn
-                safeInput.startsWith("http://") ||
-                        safeInput.startsWith("https://") ->
-                    Uri.parse(safeInput)
-
-                // geo link
-                safeInput.startsWith("geo:") ->
-                    Uri.parse(safeInput)
-
-                // địa chỉ text → maps search
-                safeInput.contains(",") ->
-                    Uri.parse("geo:0,0?q=${Uri.encode(safeInput)}")
-
-                // fallback → google search
-                else ->
-                    Uri.parse("https://www.google.com/search?q=${Uri.encode(safeInput)}")
+                safeInput.startsWith("http://") || safeInput.startsWith("https://") -> Uri.parse(safeInput)
+                safeInput.startsWith("geo:") -> Uri.parse(safeInput)
+                safeInput.contains(",") -> Uri.parse("geo:0,0?q=${Uri.encode(safeInput)}")
+                else -> Uri.parse("https://www.google.com/search?q=${Uri.encode(safeInput)}")
             }
-        } catch (e: Exception) {
-            null
-        }
+        } catch (e: Exception) { null }
 
         if (uri == null) {
             Toast.makeText(context, "Link không hợp lệ", Toast.LENGTH_SHORT).show()
@@ -537,17 +502,13 @@ fun smartOpenLink(context: android.content.Context, input: String) {
         }
 
         val intent = Intent(Intent.ACTION_VIEW, uri)
-
-        // ⚠️ QUAN TRỌNG: check trước khi mở
         val pm = context.packageManager
         if (intent.resolveActivity(pm) != null) {
             context.startActivity(intent)
         } else {
             Toast.makeText(context, "Không có ứng dụng để mở link này", Toast.LENGTH_SHORT).show()
         }
-
     } catch (e: Exception) {
-        // 🔥 CHẶN TOÀN BỘ CRASH
         Toast.makeText(context, "Link lỗi hoặc không hỗ trợ", Toast.LENGTH_SHORT).show()
         e.printStackTrace()
     }

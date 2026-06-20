@@ -38,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.example.dream_list.R
 import com.example.dream_list.data.model.Task
+import com.example.dream_list.data.model.TaskStatus
 import com.example.dream_list.ui.component.LocalWindowSizeClass
 import com.example.dream_list.ui.component.NavigationRoutes
 import com.example.dream_list.ui.component.SquaredBottomNav
@@ -61,24 +62,30 @@ fun Home(
     // Cài đặt tên mặc định vì app chạy offline không cần Profile/Session
     val headerDisplayName = "Dreamer"
 
-    // [TỰ ĐỘNG CẬP NHẬT] Do Room sử dụng Flow nên dữ liệu tự động đồng bộ khi có thay đổi,
-    // không cần lắng nghe savedStateHandle "taskAdded" từ API cũ nữa.
-
     // Quản lý thông báo tự động (Local) dựa trên trạng thái danh sách Task mới
     LaunchedEffect(tasks) {
-        // Mặc định luôn kích hoạt lịch nhắc nhở khi dùng DB Offline
-        // Bạn có thể chuyển cấu hình này sang SettingsScreen qua DataStore/SharedPreferences sau nếu cần
         NotificationScheduler.scheduleTaskReminders(context, tasks)
     }
 
     var selectedFilter by remember { mutableStateOf("Tất cả") }
 
+    // Cập nhật logic lọc theo Enum mới
     val filteredTasks = when (selectedFilter) {
-        "Chưa làm" -> tasks.filter { it.status == "pending" }
-        "Đang làm" -> tasks.filter { it.status == "in_progress" }
-        "Hoàn thành" -> tasks.filter { it.status == "completed" }
+        "Chưa làm" -> tasks.filter { it.status == TaskStatus.PENDING }
+        "Đang làm" -> tasks.filter { it.status == TaskStatus.IN_PROGRESS }
+        "Hoàn thành" -> tasks.filter { it.status == TaskStatus.COMPLETED }
+        "Quá hạn" -> tasks.filter { it.status == TaskStatus.OVERDUE }
         else -> tasks
     }
+
+    // 🎯 SẮP XẾP THEO HẠN CHÓT (DUE DATE): Việc nào đến hạn trước (ví dụ ngày 19) xếp TRÊN, việc đến hạn sau (ngày 20) xếp DƯỚI
+    /*val filteredTasks = when (selectedFilter) {
+        "Chưa làm" -> tasks.filter { it.status == TaskStatus.PENDING }.sortedBy { it.dueDate }
+        "Đang làm" -> tasks.filter { it.status == TaskStatus.IN_PROGRESS }.sortedBy { it.dueDate }
+        "Hoàn thành" -> tasks.filter { it.status == TaskStatus.COMPLETED }.sortedBy { it.dueDate }
+        "Quá hạn" -> tasks.filter { it.status == TaskStatus.OVERDUE }.sortedBy { it.dueDate }
+        else -> tasks.sortedBy { it.dueDate } // Trường hợp "Tất cả" cũng ưu tiên việc khẩn cấp/đến hạn trước lên đầu
+    }*/
 
     val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
     val upcomingTasks = tasks.filter { task ->
@@ -97,7 +104,7 @@ fun Home(
 
     Box(modifier = Modifier.fillMaxSize().background(ThemeColors.HomeBackground)) {
 
-        // Ảnh nền tràn màn hình và loang mờ đều xuống đáy (GIỮ NGUYÊN UI)
+        // Ảnh nền tràn màn hình và loang mờ đều xuống đáy
         Box(modifier = Modifier.fillMaxSize()) {
             Image(
                 painter = painterResource(id = R.drawable.bg_h),
@@ -149,7 +156,6 @@ fun Home(
                         widthClass = widthClass,
                         task = task,
                         onTaskClick = { taskId ->
-                            // Đã loại bỏ accountId ra khỏi định tuyến chuyển màn hình
                             navController.navigate(NavigationRoutes.updateDreamRoute(taskId))
                         }
                     )
@@ -163,7 +169,6 @@ fun Home(
                 onFilterChange = { selectedFilter = it }
             )
 
-            // Vì Room DB tải dữ liệu bất đồng bộ cực nhanh từ bộ nhớ máy nên không cần biến trạng thái loading phức tạp từ API
             if (filteredTasks.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(text = "Chưa có công việc nào", color = ThemeColors.TextSecondary, fontSize = 16.sp)
@@ -184,7 +189,6 @@ fun Home(
         }
 
         Box(modifier = Modifier.align(Alignment.BottomCenter)) {
-            // Đã loại bỏ accountId ra khỏi Bottom Navigation
             SquaredBottomNav(navController = navController)
         }
     }
@@ -204,7 +208,7 @@ fun MinimalUpcomingCard(
             .fillMaxHeight()
             .clip(RoundedCornerShape(24.dp))
             .background(ThemeColors.BlackAlpha55)
-            .clickable { onTaskClick(task.id) } // Thay đổi sang task.id (Model mới)
+            .clickable { onTaskClick(task.id) }
             .border(1.5.dp, ThemeColors.WhiteAlpha60, RoundedCornerShape(24.dp))
     ) {
         Column(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -217,7 +221,7 @@ fun MinimalUpcomingCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(imageVector = Icons.Default.Event, contentDescription = null, tint = ThemeColors.OrangeUpcoming, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = formatUiDateTime(task.dueDate), color = ThemeColors.PureWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold) // Thay đổi sang task.dueDate
+                    Text(text = formatUiDateTime(task.dueDate), color = ThemeColors.PureWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -230,10 +234,15 @@ fun FinalTaskItem(
     hPadding: Dp,
     onTaskClick: (Int) -> Unit
 ) {
+    // Mapping giao diện ứng với các trạng thái Enum mới
     val status = when (task.status) {
-        "completed" -> Triple("Hoàn thành", ThemeColors.StatusCompleted, Icons.Default.CheckCircle)
-        "in_progress" -> Triple("Đang làm", ThemeColors.StatusInProgress, Icons.Default.Sync)
-        else -> Triple("Chưa làm", ThemeColors.StatusPending, Icons.Default.RadioButtonUnchecked)
+        TaskStatus.COMPLETED -> Triple("Hoàn thành", ThemeColors.StatusCompleted, Icons.Default.CheckCircle)
+        TaskStatus.IN_PROGRESS -> Triple("Đang làm", ThemeColors.StatusInProgress, Icons.Default.Sync)
+
+        // 👇 ĐÃ CẬP NHẬT: Đổi sang ThemeColors.Error để hiển thị màu đỏ đặc trưng cho Quá hạn
+        TaskStatus.OVERDUE -> Triple("Quá hạn", ThemeColors.Error, Icons.Default.ErrorOutline)
+
+        TaskStatus.PENDING -> Triple("Chưa làm", ThemeColors.StatusPending, Icons.Default.RadioButtonUnchecked)
     }
 
     Box(
@@ -242,7 +251,7 @@ fun FinalTaskItem(
             .padding(horizontal = hPadding, vertical = 6.dp)
             .shadow(elevation = 2.dp, shape = RoundedCornerShape(20.dp))
             .background(ThemeColors.PureWhite, shape = RoundedCornerShape(20.dp))
-            .clickable { onTaskClick(task.id) } // Thay đổi sang task.id
+            .clickable { onTaskClick(task.id) }
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -250,7 +259,7 @@ fun FinalTaskItem(
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = task.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = ThemeColors.TextItemTitle)
-                if (task.description.isNotBlank()) { // Cấu trúc mới mô tả mặc định là "" chuỗi rỗng
+                if (task.description.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(text = task.description, fontSize = 12.sp, color = ThemeColors.TextGray)
                 }
@@ -259,7 +268,7 @@ fun FinalTaskItem(
                     Text(text = "  •  ", color = ThemeColors.LightGray)
                     Icon(imageVector = Icons.Default.AccessTime, contentDescription = null, tint = ThemeColors.PurpleTextDetail, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = formatUiDateTime(task.dueDate), color = ThemeColors.PurpleTextDetail, fontSize = 11.sp, fontWeight = FontWeight.Bold) // Thay đổi sang task.dueDate
+                    Text(text = formatUiDateTime(task.dueDate), color = ThemeColors.PurpleTextDetail, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -270,7 +279,6 @@ fun FinalTaskItem(
 fun HeaderSection(hPadding: Dp, fontSize: TextUnit, displayName: String) {
     Row(modifier = Modifier.padding(horizontal = hPadding, vertical = 24.dp).statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(ThemeColors.WhiteAlpha40).border(2.dp, ThemeColors.PureWhite, CircleShape)) {
-            // Sử dụng ảnh Logo mặc định làm Avatar cho phiên bản Offline
             Image(painter = painterResource(id = R.drawable.logo), contentDescription = null, modifier = Modifier.fillMaxSize().padding(8.dp))
         }
         Spacer(modifier = Modifier.width(16.dp))
@@ -284,7 +292,7 @@ fun HeaderSection(hPadding: Dp, fontSize: TextUnit, displayName: String) {
 @Composable
 fun SectionTitleWithSort(title: String, hPadding: Dp, selectedFilter: String, onFilterChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val filters = listOf("Tất cả", "Chưa làm", "Đang làm", "Hoàn thành")
+    val filters = listOf("Tất cả", "Chưa làm", "Đang làm", "Hoàn thành", "Quá hạn")
     val menuWidth = 110.dp
 
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = hPadding, vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -298,7 +306,6 @@ fun SectionTitleWithSort(title: String, hPadding: Dp, selectedFilter: String, on
                 Icon(imageVector = Icons.Default.UnfoldMore, contentDescription = null, tint = ThemeColors.PureWhite, modifier = Modifier.size(16.dp))
             }
 
-            // Giữ nguyên thiết kế bo 4 góc tròn mịn triệt tiêu góc vuông nguyên bản của bạn
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },

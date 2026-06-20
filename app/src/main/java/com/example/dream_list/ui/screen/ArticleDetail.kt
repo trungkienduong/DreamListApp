@@ -87,9 +87,9 @@ fun ArticleDetail(
     val data = content
     val hasAudio = !data?.file_path.isNullOrBlank()
 
-    // Khởi tạo dải màu Gradient từ DB động
-    val startColor = data?.gradient_start?.toComposeColor() ?: ThemeColors.PurpleTextDetail
-    val endColor = data?.gradient_end?.toComposeColor() ?: ThemeColors.Primary
+    // 🛠️ ĐÃ SỬA: Khởi tạo màu an toàn tuyệt đối từ DB. Tránh hoàn toàn crash lỗi null màu.
+    val startColor = data?.gradient_start.toComposeColor(fallbackColor = Color(0xFF8E24AA))
+    val endColor = data?.gradient_end.toComposeColor(fallbackColor = Color(0xFFFF4081))
     val dynamicGradient = listOf(startColor, endColor)
 
     Box(modifier = Modifier.fillMaxSize().background(ThemeColors.HomeBackground)) {
@@ -124,37 +124,68 @@ fun ArticleDetail(
                     // --- LAYOUT PODCAST/AUDIO CAO CẤP ---
                     val audioUrl = remember(item) { resolveAudioUrl(item.file_path) }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 90.dp, bottom = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(text = item.icon_name ?: "🎧", fontSize = 54.sp)
-                        Spacer(Modifier.height(16.dp))
+                        item {
+                            Text(
+                                text = item.title,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = ThemeColors.TextTitle,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 34.sp,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
 
-                        Text(
-                            text = item.title,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = ThemeColors.TextTitle,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 34.sp
-                        )
-                        Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = item.short_description ?: "",
+                                fontSize = 14.sp,
+                                color = ThemeColors.TextSecondary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
+                            Spacer(Modifier.height(24.dp))
+                        }
 
-                        Text(
-                            text = item.description ?: "",
-                            fontSize = 14.sp,
-                            color = ThemeColors.TextSecondary.copy(alpha = 0.8f),
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(32.dp))
+                        item {
+                            if (audioUrl.isNotEmpty()) {
+                                Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+                                    // Truyền trực tiếp chuỗi tên Emoji vào cụm chơi nhạc
+                                    CompactPodcastPlayer(dynamicGradient, startColor, audioUrl, item.icon_name)
+                                }
+                            }
+                            Spacer(Modifier.height(24.dp))
+                        }
 
-                        if (audioUrl.isNotEmpty()) {
-                            CompactPodcastPlayer(dynamicGradient, startColor, audioUrl, item.icon_name ?: "🎧")
+                        item {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 8.dp)
+                                    .shadow(6.dp, RoundedCornerShape(24.dp), spotColor = startColor.copy(alpha = 0.1f)),
+                                shape = RoundedCornerShape(24.dp),
+                                colors = CardDefaults.cardColors(containerColor = ThemeColors.PureWhite.copy(alpha = 0.9f))
+                            ) {
+                                Column(modifier = Modifier.padding(20.dp)) {
+                                    Text(
+                                        text = "Chi tiết nội dung",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ThemeColors.TextItemTitle,
+                                        modifier = Modifier.padding(bottom = 8.dp)
+                                    )
+                                    Text(
+                                        text = item.text_content ?: "Nội dung đang được cập nhật...",
+                                        fontSize = 14.sp,
+                                        color = ThemeColors.TextDarkGray,
+                                        lineHeight = 24.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
@@ -172,18 +203,22 @@ fun ArticleDetail(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp).clip(RoundedCornerShape(8.dp))
+                                            .size(36.dp).clip(RoundedCornerShape(10.dp))
                                             .background(Brush.linearGradient(dynamicGradient)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(text = item.icon_name ?: "✨", fontSize = 16.sp)
+                                        // 🛠 *ĐÃ SỬA*: Hiển thị Emoji động từ DB cho ô vuông nhỏ đầu tiêu đề bài viết
+                                        Text(
+                                            text = if (!item.icon_name.isNullOrBlank()) item.icon_name else "✨",
+                                            fontSize = 18.sp
+                                        )
                                     }
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
 
                                     Text(
-                                        text = item.content_type_label?.uppercase() ?: item.content_type.uppercase(),
+                                        text = "${item.content_type_label ?: "✨"} ${item.content_type.uppercase()}",
                                         color = ThemeColors.TextSecondary,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Black,
                                         letterSpacing = 1.sp
                                     )
@@ -213,7 +248,7 @@ fun ArticleDetail(
                                     Text(
                                         text = item.text_content ?: "Nội dung đang được cập nhật...",
                                         fontSize = 16.sp,
-                                        color = ThemeColors.TextDarkGray, // Tone tím đen xám sâu dễ đọc
+                                        color = ThemeColors.TextDarkGray,
                                         lineHeight = 28.sp,
                                         textAlign = TextAlign.Justify
                                     )
@@ -251,7 +286,7 @@ fun CompactPodcastPlayer(
     gradientColors: List<Color>,
     mainThemeColor: Color,
     audioUrl: String,
-    emojiIcon: String
+    iconName: String?
 ) {
     val context = LocalContext.current
     val exoPlayer = remember {
@@ -304,7 +339,11 @@ fun CompactPodcastPlayer(
             color = ThemeColors.PureWhite
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(text = emojiIcon, fontSize = 48.sp)
+                // 🛠 *ĐÃ SỬA*: Đổi Icon xoay ở giữa đĩa nhạc Podcast thành Text chứa Emoji siêu to
+                Text(
+                    text = if (!iconName.isNullOrBlank()) iconName else "✨",
+                    fontSize = 46.sp
+                )
             }
         }
 
@@ -359,15 +398,7 @@ fun CompactPodcastPlayer(
 
 fun formatTime(ms: Long): String {
     val totalSeconds = ms / 1000
-    return "%02d:%02d".format(totalSeconds / 60, totalSeconds % 60)
-}
-
-@Composable
-fun ShimmerDetailLoadingContent() {
-    Column {
-        repeat(5) {
-            Box(modifier = Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(4.dp)).background(ThemeColors.TextGray.copy(alpha = 0.1f)))
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-    }
+    val seconds = totalSeconds % 60
+    val minutes = totalSeconds / 60
+    return String.format("%02d:%02d", minutes, seconds)
 }
