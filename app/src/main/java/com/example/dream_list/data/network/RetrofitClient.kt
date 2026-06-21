@@ -6,7 +6,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 // Đường dẫn gốc của API Server (Trỏ tới thư mục chứa các file PHP trên XAMPP máy tính)
 // Sử dụng IP nội bộ mạng Wi-Fi để máy ảo/điện thoại thật có thể kết nối được
-const val BASE_URL = "http://192.168.43.87/dream_list/"
+const val BASE_URL = "http://192.168.2.19/dream_list/"
 
 // Đường dẫn cấu hình để tải các tệp tin âm thanh (Podcast/Nhạc) từ Server
 const val AUDIO_BASE_URL = BASE_URL
